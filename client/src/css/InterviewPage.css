@@ -366,3 +366,107 @@
     font-size: 20px;
   }
 }
+
+/* Input Mode Toggle Styles */
+.inputMode-toggle-div {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin: 15px 0;
+  padding: 8px;
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 12px;
+  width: 100%;
+}
+
+.inputMode-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border: 2px solid #e0e0e0;
+  border-radius: 8px;
+  background: white;
+  color: #666;
+  font-size: calc(0.6vw + 0.6vh);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.inputMode-btn:hover:not(:disabled) {
+  border-color: #667eea;
+  color: #667eea;
+}
+
+.inputMode-btn.active {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border-color: transparent;
+  box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+}
+
+.inputMode-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.inputMode-btn svg {
+  font-size: 1.1em;
+}
+
+/* Whisper Recorder Container */
+.whisperRecorder-div {
+  width: 100%;
+  margin: 10px 0;
+}
+
+/* Navigation Buttons */
+.navigation-buttons {
+  justify-content: center;
+  gap: 15px;
+}
+
+.navigation-buttons .skipButton,
+.navigation-buttons .nextButton,
+.navigation-buttons .SubmitButton {
+  width: auto;
+  min-width: 100px;
+  padding: 0 20px;
+}
+
+/* Responsive styles for input mode toggle */
+@media (max-width: 768px) {
+  .inputMode-toggle-div {
+    flex-wrap: wrap;
+  }
+  
+  .inputMode-btn {
+    font-size: calc(0.8vw + 0.8vh);
+    padding: 8px 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .inputMode-toggle-div {
+    flex-direction: column;
+    gap: 8px;
+  }
+  
+  .inputMode-btn {
+    width: 100%;
+    justify-content: center;
+    font-size: calc(1vw + 1vh);
+  }
+  
+  .navigation-buttons {
+    flex-wrap: nowrap;
+  }
+  
+  .navigation-buttons .skipButton,
+  .navigation-buttons .nextButton,
+  .navigation-buttons .SubmitButton {
+    min-width: 80px;
+    padding: 0 15px;
+  }
+}

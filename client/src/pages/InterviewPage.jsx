@@ -11,7 +11,10 @@ import { faSpinner } from '@fortawesome/free-solid-svg-icons';
 import PageVisibility from "../components/utils/PageVisibility";
 import { useNavigate } from 'react-router-dom';
 import { BiStopwatch } from 'react-icons/bi';
+import { FaMicrophone, FaKeyboard } from 'react-icons/fa';
 import Markdown from 'react-markdown';
+import VoiceRecorder from '../components/VoiceRecorder';
+import { isRecordingSupported } from '../components/utils/audioUtils';
 
 function InterviewPage() {
     // access global values and functions
@@ -31,6 +34,12 @@ function InterviewPage() {
     const [skipInTimer, setSkipInTimer] = useState(7); // 7 secs
     const [resetSkipInTimer, setResetSkipInTimer] = useState(false);
     const [skipDisabled, setSkipDisabled] = useState(false);
+    
+    // Input mode state: 'browser-speech' (original) or 'whisper' (new STT)
+    const [inputMode, setInputMode] = useState('browser-speech');
+    const [whisperTranscription, setWhisperTranscription] = useState('');
+    const [isWhisperSupported] = useState(isRecordingSupported());
+    
     const AnswerArray=useRef(new Array(5).fill(''));
     const isPageVisible = PageVisibility();
     const navigate = useNavigate();
@@ -42,6 +51,9 @@ function InterviewPage() {
         browserSupportsSpeechRecognition,
         browserSupportsContinuousListening
     } = useSpeechRecognition();
+    
+    // Get current answer based on input mode
+    const currentAnswer = inputMode === 'whisper' ? whisperTranscription : transcript;
 
     // check if valid entry to interview page
     useEffect(()=>{
@@ -62,9 +74,9 @@ function InterviewPage() {
     }, [isPageVisible]);
 
     const handleSubmit = async () => {
-        if(transcript.length>0)
+        if(currentAnswer.length>0)
         {
-            AnswerArray.current[questionNumber-1]=transcript;
+            AnswerArray.current[questionNumber-1]=currentAnswer;
         }else{
             AnswerArray.current[questionNumber-1]='Skipped';
         }
@@ -74,6 +86,38 @@ function InterviewPage() {
 
         navigate('/review', {replace : true});
     }
+    
+    // Handle Whisper transcription completion
+    const handleWhisperTranscription = (text) => {
+        setWhisperTranscription(text);
+        if (text) {
+            setRecordAttempted(true);
+        }
+    };
+    
+    // Toggle input mode
+    const toggleInputMode = () => {
+        if (inputMode === 'browser-speech') {
+            // Stop browser speech recognition if active
+            if (listening) {
+                handleStopListen();
+            }
+            setInputMode('whisper');
+        } else {
+            // Clear whisper transcription when switching
+            setWhisperTranscription('');
+            setInputMode('browser-speech');
+        }
+    };
+    
+    // Clear current answer based on mode
+    const clearCurrentAnswer = () => {
+        if (inputMode === 'whisper') {
+            setWhisperTranscription('');
+        } else {
+            resetTranscript();
+        }
+    };
 
     // handle skip question timer
     useEffect(()=>{
@@ -94,26 +138,29 @@ function InterviewPage() {
     },[resetSkipInTimer]);
 
     const handleSkipQuestion = () => {
-        resetTranscript();
+        clearCurrentAnswer();
         setResetSkipInTimer(prev => !prev); // toggle value to call useEffect
         if (questionNumber < 5) {
             setSkippedQuestions(prevState => [...prevState, questionNumber]);
             setCurrentQuestionIndex(prevIndex => prevIndex + 1);
             setQuestionNumber(prev => prev + 1);
             AnswerArray.current[questionNumber-1]='Skipped';
+            setRecordAttempted(false);
         } else {
           toast.error("You've reached the last question.", {...toastErrorStyle(),autoClose: 2000});
         }
       };
 
     const handleNextQuestion = (questionNumber) => {
-        resetTranscript();
+        // Save current answer before moving to next
+        AnswerArray.current[questionNumber-1] = currentAnswer || 'Skipped';
+        clearCurrentAnswer();
         setResetSkipInTimer(prev => !prev); // toggle value to call useEffect
         if(questionNumber < 5){
             setNextQuestions(prevState => [...prevState, questionNumber]);
             setQuestionNumber(prev => prev + 1);
             setCurrentQuestionIndex(prevIndex => prevIndex + 1);
-            AnswerArray.current[questionNumber-1]=transcript;
+            setRecordAttempted(false);
         }
         else{
             toast.error("You've reached the last question.", {...toastErrorStyle(), autoClose: 2000});
@@ -239,50 +286,103 @@ function InterviewPage() {
             </div>
         </div>
         
+        {/* Input Mode Toggle */}
+        {isWhisperSupported && (
+            <div className='inputMode-toggle-div'>
+                <button 
+                    className={`inputMode-btn ${inputMode === 'browser-speech' ? 'active' : ''}`}
+                    onClick={() => inputMode !== 'browser-speech' && toggleInputMode()}
+                    disabled={listening}
+                    title="Live Speech Recognition"
+                >
+                    <FaMicrophone /> Live Speech
+                </button>
+                <button 
+                    className={`inputMode-btn ${inputMode === 'whisper' ? 'active' : ''}`}
+                    onClick={() => inputMode !== 'whisper' && toggleInputMode()}
+                    disabled={listening}
+                    title="Record & Transcribe (Higher Accuracy)"
+                >
+                    <FaKeyboard /> Record & Transcribe
+                </button>
+            </div>
+        )}
+        
         <div className='answerDisplay-div'>
-            {transcript.length >0 ? <div className='answer-transcript'>
-            <Markdown>{transcript}</Markdown></div> :
-            <div className='placeholder-div'>Answer...</div>}
+            {currentAnswer.length > 0 ? (
+                <div className='answer-transcript'>
+                    <Markdown>{currentAnswer}</Markdown>
+                </div>
+            ) : (
+                <div className='placeholder-div'>Answer...</div>
+            )}
         </div>
-        <div className='buttonDisplay-div'>
-            <button className='Re-recordAnswerButton responsiveBtnTxt'  onClick={handleStartListen} disabled={toastOn || listening}>
-                { listening ? <>Listening <FontAwesomeIcon icon={faSpinner} spin /></> : 
-                transcript.length !==0 ? 'Re-record' : 'Answer'}
-            </button>
-            { listening && browserSupportsContinuousListening ?
-                
-                <div className='iconContainer-div'>
-                    <BiStopwatch className='icon'/>
-                    <p className='number'>{timer[0]}:{timer[1]}</p>
-                </div> : null
-            }
-            { listening && <button className='stopButton responsiveBtnTxt' onClick={handleStopListen}>Stop</button> }
-            { !listening? !recordAttempted?
-                <button className={`skipButton responsiveBtnTxt ${questionNumber === 5 ? 'hidden1' : ''}`}
-                 onClick={handleSkipQuestion} disabled={skipDisabled}>
-                    {skipDisabled? `Skip in ${skipInTimer}s` : 'Skip'}
-                </button> :
+        
+        {/* Whisper Mode - VoiceRecorder Component */}
+        {inputMode === 'whisper' ? (
+            <div className='whisperRecorder-div'>
+                <VoiceRecorder 
+                    onTranscriptionComplete={handleWhisperTranscription}
+                    isDisabled={skipDisabled}
+                    maxDuration={120}
+                />
+            </div>
+        ) : (
+            /* Browser Speech Recognition Mode (Original) */
+            <div className='buttonDisplay-div'>
+                <button className='Re-recordAnswerButton responsiveBtnTxt' onClick={handleStartListen} disabled={toastOn || listening}>
+                    { listening ? <>Listening <FontAwesomeIcon icon={faSpinner} spin /></> : 
+                    transcript.length !==0 ? 'Re-record' : 'Answer'}
+                </button>
+                { listening && browserSupportsContinuousListening ?
+                    <div className='iconContainer-div'>
+                        <BiStopwatch className='icon'/>
+                        <p className='number'>{timer[0]}:{timer[1]}</p>
+                    </div> : null
+                }
+                { listening && <button className='stopButton responsiveBtnTxt' onClick={handleStopListen}>Stop</button> }
+            </div>
+        )}
+        
+        {/* Navigation Buttons (Skip/Next/Submit) */}
+        <div className='buttonDisplay-div navigation-buttons'>
+            { !listening && !skipDisabled && (
                 <>
-                    {transcript.length > 0?
-                        <>
-                            <button className={`skipButton responsiveBtnTxt ${questionNumber === 5 ? 'hidden1' : ''}`}
-                            onClick={handleSkipQuestion} disabled={skipDisabled}>
-                                {skipDisabled? `Skip in ${skipInTimer}s` : 'Skip'}
-                            </button>
-                            <button className={`nextButton responsiveBtnTxt ${questionNumber === 5 ? 'hidden1' : ''}`} onClick={() => handleNextQuestion(questionNumber)}>
-                                Next
-                            </button>
-                        
-                        </>
-                        :
+                    {!recordAttempted && currentAnswer.length === 0 ? (
                         <button className={`skipButton responsiveBtnTxt ${questionNumber === 5 ? 'hidden1' : ''}`}
-                            onClick={handleSkipQuestion} disabled={skipDisabled}>
-                            {skipDisabled? `Skip in ${skipInTimer}s` : 'Skip'}
+                         onClick={handleSkipQuestion} disabled={skipDisabled}>
+                            Skip
                         </button>
-                    }
+                    ) : (
+                        <>
+                            {currentAnswer.length > 0 ? (
+                                <>
+                                    <button className={`skipButton responsiveBtnTxt ${questionNumber === 5 ? 'hidden1' : ''}`}
+                                    onClick={handleSkipQuestion} disabled={skipDisabled}>
+                                        Skip
+                                    </button>
+                                    <button className={`nextButton responsiveBtnTxt ${questionNumber === 5 ? 'hidden1' : ''}`} onClick={() => handleNextQuestion(questionNumber)}>
+                                        Next
+                                    </button>
+                                </>
+                            ) : (
+                                <button className={`skipButton responsiveBtnTxt ${questionNumber === 5 ? 'hidden1' : ''}`}
+                                    onClick={handleSkipQuestion} disabled={skipDisabled}>
+                                    Skip
+                                </button>
+                            )}
+                        </>
+                    )}
                 </>
-               : null
-            }
+            )}
+            
+            {skipDisabled && !listening && (
+                <button className={`skipButton responsiveBtnTxt ${questionNumber === 5 ? 'hidden1' : ''}`}
+                 disabled={true}>
+                    Skip in {skipInTimer}s
+                </button>
+            )}
+            
             { !listening &&
                 <button className={`SubmitButton responsiveBtnTxt ${questionNumber === 5 ? 'display' : ''}`}
                 onClick={handleSubmit} disabled={skipDisabled}>{skipDisabled? `Submit in ${skipInTimer}s` : 'Submit'}</button> 
